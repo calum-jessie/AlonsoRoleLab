@@ -56,6 +56,24 @@ nav button { font: 500 12.5px/1 var(--mono); letter-spacing: .06em; text-transfo
 nav button .n { display: none; }
 nav button:hover { color: var(--brand-ink); border-bottom-color: rgba(255, 255, 255, .4); }
 nav button[aria-selected="true"] { color: var(--brand-ink); border-bottom-color: var(--brand-ink); }
+/* phones: the tabs sit in one row under the title and scroll sideways; a fade on the right shows there is more */
+@media (max-width: 760px) {
+  /* header is fixed on phones so the tab row can slide up behind the title bar while scrolling down */
+  header.top { position: fixed; top: 0; left: 0; right: 0; background: transparent; border-bottom: 0; }
+  body { padding-top: var(--hdr, 96px); }
+  header.top .wrap { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  .brand { position: relative; z-index: 2; background: var(--brand); margin: 0 -16px; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 2px; }
+  nav { z-index: 1; background: var(--brand); border-bottom: 1px solid var(--card-line); transition: transform .25s ease; }
+  header.top.tuck nav { transform: translateY(-100%); }
+  header.top::after { content: ""; position: absolute; right: 0; bottom: 0; width: 44px; height: var(--navh, 43px); background: linear-gradient(to right, transparent, var(--brand));
+    pointer-events: none; z-index: 1; opacity: 0; transition: opacity .2s; }
+  header.top.more::after { opacity: 1; }
+  header.top.tuck::after { opacity: 0; }
+  nav { position: relative; margin: 0 -16px; padding: 0 16px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-padding-inline: 16px; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: none; white-space: nowrap; padding: 12px 10px; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { nav { transition: none; } }
 
 button:focus-visible, .pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .row-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1497,6 +1515,21 @@ function go(v, push = true) { if (!VIEWS.includes(v)) v = "brief";
   VIEWS.forEach(k => { $("#" + k).hidden = k !== v; $("#tab-" + k).setAttribute("aria-selected", k === v); });
   if (push) { try { history.replaceState(null, "", "#" + v); } catch (e) {} } hideTip(); window.scrollTo({ top: 0 }); }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.view)));
+// phones: keep the chosen tab in view in the sideways scrolling tab row, and fade the right edge while more tabs are hidden
+{ const nav = document.querySelector("nav");
+  const hdr = document.querySelector("header.top"), mq = matchMedia("(max-width: 760px)");
+  const fade = () => hdr.classList.toggle("more", mq.matches && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+  // header height for the page offset, and hide the tab row while scrolling down (phones only)
+  const size = () => { document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px"); document.documentElement.style.setProperty("--navh", nav.offsetHeight + "px"); };
+  let lastY = scrollY;
+  addEventListener("scroll", () => { const y = scrollY;
+    if (!mq.matches || y < 80) { hdr.classList.remove("tuck"); lastY = y; return; }
+    if (y > lastY + 6) { hdr.classList.add("tuck"); lastY = y; } else if (y < lastY - 6) { hdr.classList.remove("tuck"); lastY = y; } }, { passive: true });
+  addEventListener("resize", () => { size(); fade(); }); size();
+  const reveal = () => { const b = nav.querySelector('[aria-selected="true"]'); if (b && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: "smooth" }); };
+  nav.addEventListener("scroll", fade, { passive: true }); addEventListener("resize", fade);
+  nav.querySelectorAll("button").forEach(b => b.addEventListener("click", () => setTimeout(reveal, 0)));
+  setTimeout(() => { reveal(); fade(); }, 0); }
 document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
 go((location.hash || "#brief").slice(1), false);
 </script>
